@@ -14,6 +14,7 @@ export function LiquidGlass({
   const rootRef = useRef(null);
   const canvasRef = useRef(null);
   const rendererRef = useRef(null);
+  const scheduleRenderRef = useRef(null);
   const pointerRef = useRef([0.5, 0.5]);
   const [webglReady, setWebglReady] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -22,41 +23,64 @@ export function LiquidGlass({
   useEffect(() => {
     const root = rootRef.current, canvas = canvasRef.current;
     if (!root || !canvas || !source || mode === "css" || mode === "svg") return;
-    let renderer, frame = 0, observer;
+    let renderer, frame = 0, observer, disposed = false;
+
+    const draw = () => {
+      if (!rendererRef.current || disposed) return;
+      if (typeof HTMLVideoElement !== "undefined" && source instanceof HTMLVideoElement && !source.paused && source.readyState >= 2) {
+        try { renderer.updateSource(source); } catch (error) {
+          console.warn("[liquid-glass] Video texture update failed.", error);
+        }
+      }
+      const rect = root.getBoundingClientRect();
+      renderer.render({
+        width: rect.width,
+        height: rect.height,
+        pointer: pointerRef.current,
+        props: { displacementScale, aberrationIntensity, saturation, lightIntensity, pointerStrength, opacity, interactive }
+      });
+      if (typeof HTMLVideoElement !== "undefined" && source instanceof HTMLVideoElement && !source.paused) {
+        frame = requestAnimationFrame(draw);
+      }
+    };
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(draw);
+    };
+    scheduleRenderRef.current = schedule;
+
     const start = () => {
       try {
         renderer = createWebGLRenderer(canvas, source);
         rendererRef.current = renderer;
-        setWebglReady(true); setWebglFailed(false);
-        const draw = () => {
-          if (!rendererRef.current) return;
-          const rect = root.getBoundingClientRect();
-          renderer.render({ width: rect.width, height: rect.height, pointer: pointerRef.current,
-            props: { displacementScale, aberrationIntensity, saturation, lightIntensity, pointerStrength, opacity, interactive } });
-          frame = requestAnimationFrame(draw);
-        };
-        frame = requestAnimationFrame(draw);
+        setWebglReady(true);
+        setWebglFailed(false);
+        schedule();
       } catch (error) {
         console.warn("[liquid-glass] WebGL failed; CSS fallback is active.", error);
         setWebglFailed(true);
       }
     };
+
     if (typeof HTMLImageElement !== "undefined" && source instanceof HTMLImageElement && !source.complete) {
       source.addEventListener("load", start, { once: true });
-    } else start();
+      source.addEventListener("error", () => setWebglFailed(true), { once: true });
+    } else {
+      start();
+    }
+
     if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(() => {
-        if (rendererRef.current) {
-          const r = root.getBoundingClientRect();
-          rendererRef.current.render({ width: r.width, height: r.height, pointer: pointerRef.current,
-            props: { displacementScale, aberrationIntensity, saturation, lightIntensity, pointerStrength, opacity, interactive } });
-        }
-      });
+      observer = new ResizeObserver(schedule);
       observer.observe(root);
     }
+
     return () => {
-      cancelAnimationFrame(frame); observer?.disconnect();
-      renderer?.dispose(); rendererRef.current = null;
+      disposed = true;
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      renderer?.dispose();
+      rendererRef.current = null;
+      scheduleRenderRef.current = null;
       setWebglReady(false);
     };
   }, [source, mode, displacementScale, aberrationIntensity, saturation, lightIntensity, pointerStrength, opacity, interactive]);
@@ -68,7 +92,9 @@ export function LiquidGlass({
       Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
       Math.max(0, Math.min(1, 1 - (event.clientY - rect.top) / rect.height))
     ];
+    scheduleRenderRef.current?.();
   };
+
   const canvasVisible = Boolean(source) && mode !== "css" && mode !== "svg" && webglReady && !webglFailed;
   const rootStyle = {
     position: "relative", display: "inline-block", isolation: "isolate", overflow: "hidden",
@@ -80,6 +106,7 @@ export function LiquidGlass({
     WebkitBackdropFilter: `blur(${blurAmount}px) saturate(${Math.round(saturation * 100)}%)`,
     ...style
   };
+
   return React.createElement("div", {
     ...rest, ref: rootRef, className: `lg-liquid-glass ${className}`.trim(),
     style: rootStyle, onPointerMove: handlePointerMove, onClick,
