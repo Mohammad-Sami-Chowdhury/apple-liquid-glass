@@ -1,10 +1,11 @@
 import * as React from "react";
 
 export type LiquidGlassMode = "auto" | "webgl" | "svg" | "css";
-export type LiquidGlassSource = HTMLImageElement | HTMLCanvasElement | HTMLVideoElement;
+export type LiquidGlassSource = string | HTMLImageElement | HTMLCanvasElement | HTMLVideoElement;
 
 export interface LiquidGlassProps extends React.HTMLAttributes<HTMLDivElement> {
   children?: React.ReactNode;
+  /** Image URL or drawable image/canvas/video used as the optical scene texture. */
   source?: LiquidGlassSource;
   mode?: LiquidGlassMode;
   displacementScale?: number;
@@ -12,9 +13,11 @@ export interface LiquidGlassProps extends React.HTMLAttributes<HTMLDivElement> {
   saturation?: number;
   aberrationIntensity?: number;
   elasticity?: number;
-  cornerRadius?: number;
+  cornerRadius?: number | string;
   lightIntensity?: number;
   pointerStrength?: number;
+  edgeRefraction?: number;
+  ior?: number;
   opacity?: number;
   interactive?: boolean;
   overLight?: boolean;
@@ -28,7 +31,7 @@ export default LiquidGlassDefault;
 
 export declare function createWebGLRenderer(
   canvas: HTMLCanvasElement,
-  source: LiquidGlassSource
+  source: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement
 ): {
   render(args: {
     width: number;
@@ -36,7 +39,7 @@ export declare function createWebGLRenderer(
     pointer?: [number, number];
     props?: Record<string, number | boolean>;
   }): void;
-  updateSource(source: LiquidGlassSource): void;
+  updateSource(source: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement): void;
   dispose(): void;
 };
 

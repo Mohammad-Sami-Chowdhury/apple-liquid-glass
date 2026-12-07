@@ -8,8 +8,12 @@ export default defineConfig({
   clean: true,
   splitting: false,
   external: ["react", "react-dom"],
-  loader: { ".css": "copy" },
   outExtension({ format }) {
     return { js: format === "cjs" ? ".cjs" : ".js" };
+  },
+  async onSuccess() {
+    const { copyFileSync, mkdirSync } = await import("node:fs");
+    mkdirSync("dist", { recursive: true });
+    copyFileSync("src/styles.css", "dist/styles.css");
   }
 });
